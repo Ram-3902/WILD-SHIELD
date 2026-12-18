@@ -19,7 +19,7 @@ class AudioWebSocketClient(
         val request = Request.Builder().url(url).build()
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                println("WebSocket Connected successfully")
+                Log.d("WildShieldWS", "WebSocket connected to $url")
             }
 
             // 🚀 ADDED THIS: Catches any text the Python server sends back!
@@ -27,18 +27,25 @@ class AudioWebSocketClient(
                 super.onMessage(webSocket, text)
 
                 onMessageReceived(text)
-                Log.d("Srijan", "Server replied with: $text")
+                Log.d("WildShieldWS", "Server replied with: $text")
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                println("WebSocket Failed: ${t.message}")
+                Log.e("WildShieldWS", "WebSocket failed ($url): ${t.message}", t)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                Log.d("WildShieldWS", "WebSocket closed: $code $reason")
             }
         })
     }
 
     fun sendRawAudio(pcmData: ByteArray) {
         // Sends the raw audio bytes continuously without saving to disk
-        webSocket?.send(pcmData.toByteString())
+        val queued = webSocket?.send(pcmData.toByteString()) ?: false
+        if (!queued) {
+            Log.w("WildShieldWS", "Dropped PCM chunk (${pcmData.size} bytes): WebSocket not connected")
+        }
     }
 
     fun disconnect() {

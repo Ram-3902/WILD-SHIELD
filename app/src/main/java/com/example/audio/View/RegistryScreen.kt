@@ -96,7 +96,14 @@ fun RegistryScreen(
         bottomBar = {
             Column {
                 HorizontalDivider(color = Color(0xFFF1F3F4), thickness = 1.dp)
-                RegistryBottomNavigation(onNavigate = { nav.navigate(it) })
+                RegistryBottomNavigation(onNavigate = {
+                    if (it != "Registry") {
+                        nav.navigate(it) {
+                            popUpTo("Call person") { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                })
             }
         },
         floatingActionButton = {

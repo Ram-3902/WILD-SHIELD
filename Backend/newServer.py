@@ -11,14 +11,13 @@ import os
 import json
 import asyncio
 import warnings
-import tempfile
-import subprocess
+import threading
 import numpy as np
-import scipy.io.wavfile as wav
 import librosa
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from concurrent.futures import ThreadPoolExecutor
+from faster_whisper import WhisperModel
 from tensorflow.keras.models import load_model
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -44,11 +43,8 @@ SLICE_SEC             = 1
 REP_THRESHOLD         = 0.6
 
 WINDOW_SEC      = 4          # seconds captured per window
-WHISPER_CLI     = r"whisper.cpp/build/bin/Release/whisper-cli.exe"   # change to full path if not in PATH
-                                   # e.g. r"C:\whisper.cpp\build\bin\whisper-cli.exe"
-WHISPER_MODEL   = "tiny"     # tiny / base / small / medium
-WHISPER_LANG    = "en"     # auto-detect, or "en", "hi"
-MODEL_PATH = "models/ggml-tiny.en.bin"
+WHISPER_MODEL   = "tiny.en"  # tiny.en / tiny / base / small / medium
+WHISPER_LANG    = "en"       # auto-detect ("None"), or "en", "hi"
 SIMILARITY_GATE = 0.55       # minimum cosine similarity to count as a stage match
 
 URGENCY_MAP = {0: 0.0, 1: 0.2, 2: 0.5, 3: 0.9}
@@ -189,6 +185,8 @@ STAGE_LABELS = {0:"none", 1:"GREETING", 2:"AUTHORITY", 3:"PROBLEM", 4:"URGENCY",
 print("Loading models...")
 phoneme_model    = load_model(PHONEME_MODEL_PATH)
 repetition_model = load_model(REPETITION_MODEL_PATH)
+whisper_model    = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+whisper_lock     = threading.Lock()
 embedder         = SentenceTransformer("all-MiniLM-L6-v2")
 intent_embeddings = {
     intent: embedder.encode(sentences)
@@ -291,23 +289,22 @@ def run_repetition(speech: np.ndarray) -> float:
 # MODEL 4 — SENTENCE TRANSFORMER (via Whisper)
 # ─────────────────────────────────────────────
 def transcribe(audio: np.ndarray) -> str:
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-        tmp_path = f.name
     try:
-        wav.write(tmp_path, SR, (audio * 32767).astype(np.int16))
-        result = subprocess.run(
-            [WHISPER_CLI, "-m", MODEL_PATH, "-f", tmp_path,
-             "-l", WHISPER_LANG, "--no-timestamps"],
-            capture_output=True, text=True, timeout=30,
-        )
-        transcript = result.stdout.strip()
+        audio_f32 = np.asarray(audio, dtype=np.float32)
+        with whisper_lock:
+            segments, _ = whisper_model.transcribe(
+                audio_f32,
+                language=WHISPER_LANG,
+                beam_size=1,
+                vad_filter=False,
+            )
+            transcript = " ".join(seg.text.strip() for seg in segments).strip()
         for artifact in ["[BLANK_AUDIO]", "(music)", "[Music]", "(Music)"]:
             transcript = transcript.replace(artifact, "").strip()
         return transcript
-    except Exception:
+    except Exception as e:
+        print(f"⚠️ Whisper error: {e}")
         return ""
-    finally:
-        os.unlink(tmp_path)
 
 
 def run_stage(audio: np.ndarray, state: SessionState) -> tuple:
@@ -373,6 +370,11 @@ def process_window(window: np.ndarray, state: SessionState) -> str:
         W_URGENCY * urg_norm
     )
     running_risk = state.update_running_risk(raw_risk)
+    if transcript:
+        print(
+            f"  🎙️ \"{transcript}\" | stage={STAGE_LABELS[stage_num]} ({intent}:{sim_score:.2f}) "
+            f"| rep={rep_prob:.2f} | ph={phoneme_prob:.2f} | urg={urg_norm:.2f}"
+        )
 
     # ── Map to label ──────────────────────────────────────────
     if running_risk < 0.15:   return "✅ SAFE"

@@ -33,6 +33,7 @@ import com.example.audio.R
 import com.example.audio.ViewModel.MyViewModel
 import androidx.compose.ui.platform.LocalContext // Make sure to import this!
 import com.example.audio.RoomApplication
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,74 +44,144 @@ fun PhoneDialerScreen(
 ) {
     val context = LocalContext.current
     val zegoContext = LocalContext.current.applicationContext as RoomApplication
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color.White,
-        topBar = {
-            Column {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.White
-                    ),
-                    title = {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.phone_title),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = Color(0xFF202124)
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            viewModel.LogOut()
-
-//                            zegoContext.disconnectZego()
-
-                            nav.navigate("Sign in") {
-                                popUpTo("Call person"){
-                                    inclusive = true
-                                }
-                            }
-                        }) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_menu),
-                                contentDescription = "Menu",
-                                tint = Color(0xFF5F6368)
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { onNavigateAdd("Add person") }) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_person_add),
-                                contentDescription = "Add Contact",
-                                tint = Color(0xFF1967D2)
-                            )
-                        }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = Color.White) {
+                Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.app_name),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1967D2)
+                    )
+                    if (viewModel.myUsername.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = viewModel.myUsername,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF202124)
+                        )
                     }
+                    if (viewModel.myCallNumber.isNotBlank()) {
+                        Text(
+                            text = viewModel.myCallNumber,
+                            fontSize = 14.sp,
+                            color = Color(0xFF5F6368)
+                        )
+                    }
+                }
+                HorizontalDivider(color = Color(0xFFF1F3F4))
+                Spacer(modifier = Modifier.height(8.dp))
+                NavigationDrawerItem(
+                    label = { Text(stringResource(id = R.string.call_tab)) },
+                    selected = true,
+                    onClick = { scope.launch { drawerState.close() } },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
-                HorizontalDivider(color = Color(0xFFF1F3F4), thickness = 1.dp)
-            }
-        },
-        bottomBar = {
-            Column {
-                HorizontalDivider(color = Color(0xFFF1F3F4), thickness = 1.dp)
-                DialerBottomNavigation(onNavigate = {
-                    nav.navigate(it) {
-                        popUpTo(it) {
-                            inclusive = true
+                NavigationDrawerItem(
+                    label = { Text(stringResource(id = R.string.registry_tab)) },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        nav.navigate("Registry") { launchSingleTop = true }
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(id = R.string.add_contact_title)) },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        onNavigateAdd("Add person")
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                HorizontalDivider(color = Color(0xFFF1F3F4))
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = "Sign out",
+                            color = Color(0xFFD93025),
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        viewModel.LogOut()
+                        zegoContext.disconnectZego()
+                        nav.navigate("Sign in") {
+                            popUpTo(0) { inclusive = true }
                         }
-                    }
-                })
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
-        },
+        }
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.White,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.White
+                        ),
+                        title = {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.phone_title),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = Color(0xFF202124)
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = {
+                                scope.launch { drawerState.open() }
+                            }) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_menu),
+                                    contentDescription = "Menu",
+                                    tint = Color(0xFF5F6368)
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { onNavigateAdd("Add person") }) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_person_add),
+                                    contentDescription = "Add Contact",
+                                    tint = Color(0xFF1967D2)
+                                )
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = Color(0xFFF1F3F4), thickness = 1.dp)
+                }
+            },
+            bottomBar = {
+                Column {
+                    HorizontalDivider(color = Color(0xFFF1F3F4), thickness = 1.dp)
+                    DialerBottomNavigation(onNavigate = {
+                        if (it != "Call person") {
+                            nav.navigate(it) { launchSingleTop = true }
+                        }
+                    })
+                }
+            },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {},
@@ -279,6 +350,7 @@ fun PhoneDialerScreen(
 //                Text(viewModel.response)
 //            }
         }
+    }
     }
 }
 

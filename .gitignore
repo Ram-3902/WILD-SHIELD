@@ -80,6 +80,7 @@ captures/
 .env
 .env.*
 secrets.json
+Backend/auth_data.json
 
 # =========================
 # Misc

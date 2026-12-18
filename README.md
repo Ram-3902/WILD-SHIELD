@@ -16,10 +16,16 @@ Real-time AI-powered scam call detection across an Android app and a FastAPI bac
 ```bash
 cd Backend
 uv sync
-python newServer.py
+python auth_server.py   # port 3000 (auth & contacts)
+python newServer.py     # port 8000 (audio ML WebSocket)
 ```
 
-Server runs on `http://localhost:8000` (WebSocket: `/ws/audio`, health check: `/health`).
+For a USB-connected phone using `127.0.0.1`, forward both ports:
+
+```bash
+adb reverse tcp:3000 tcp:3000
+adb reverse tcp:8000 tcp:8000
+```
 
 ### Android
 

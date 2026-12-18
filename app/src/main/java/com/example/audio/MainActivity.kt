@@ -1,11 +1,15 @@
 package com.example.audio
 
-import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModel
@@ -32,9 +36,19 @@ import com.zegocloud.uikit.prebuilt.call.invite.widget.ZegoSendCallInvitationBut
 import com.zegocloud.uikit.service.defines.ZegoUIKitUser
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
 
         val database = NoteDatabase.getDatabase(this)
         val roomRepo = RoomRepository(database.dao())
@@ -52,7 +66,9 @@ class MainActivity : ComponentActivity() {
 
         val myApp = application as RoomApplication
         myApp.onMessageCallback = { incomingText ->
-            viewModel.updateResponse(incomingText) // Make sure this matches your ViewModel!
+            runOnUiThread {
+                viewModel.updateResponse(incomingText)
+            }
         }
 
 //        viewModel.verifyStatus()

@@ -343,6 +343,13 @@ class MyViewModel(
     }
 
     fun LogOut() {
+        updateMyUsername("")
+        updateMyCallNumber("")
+        updateToCallName("")
+        updateToCallNumber("")
+        updateResponse("")
+        _contactsList.value = emptyList()
+        _verify.value = Verify.Failure
         viewModelScope.launch { dataStoreRepo.clearUser() }
     }
 //
